@@ -230,7 +230,8 @@ module testharness #(
   assign execute_from_flash = execute_from_flash_i;
   assign exit_valid_o = exit_valid;
 
-  // X-HEEP system instance
+  // X-HEEP system instance 
+  // 例化top.sv
   x_heep_system #(
       .EXT_XBAR_NMASTER(HEEP_EXT_XBAR_NMASTER),
       .AO_SPC_NUM(AO_SPC_NUM)
