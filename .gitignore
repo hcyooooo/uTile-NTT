@@ -1,0 +1,4 @@
+*.log
+/hw/vendor/*
+!/hw/vendor/*.hjson
+build/

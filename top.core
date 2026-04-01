@@ -1,0 +1,103 @@
+CAPI=2:
+
+# Solderpad Hardware License, Version 2.1, see LICENSE for details.
+# SPDX-License-Identifier: Apache-2.0 WITH SHL-2.1
+
+name: "xheep:cvxif:bitrev:1.0.0"
+description: "CV-X-IF compatible example coprocessor that implements a bit reversal instruction."
+
+filesets:
+  files_rtl_generic:
+    depend:
+    - openhwgroup.org:systems:core-v-mini-mcu
+    - x-heep:ip:pad_control
+    - esl-epfl:ip:xif_copro:0.0.1
+    - x-heep:sim:sram_wrapper
+    - x-heep:sim:pad_cells
+    files:
+    - hw/TOP/top.sv
+    - hw/vendor/esl_epfl_x_heep/hw/system/pad_ring.sv
+    file_type: systemVerilogSource
+
+  tb:
+    depend:
+      - x-heep::tb-utils
+    files:
+      - tb/testharness.sv   # Your modified testharness
+      - hw/vendor/esl_epfl_x_heep/tb/tb_top.sv
+    file_type: systemVerilogSource
+
+  # Scripts for hooks
+  pre_build_uartdpi:
+    files:
+      - scripts/sim/compile_uart_dpi.sh
+    file_type: user
+
+  pre_build_remote_bitbang:
+    files:
+      - scripts/sim/compile_remote_bitbang.sh
+    file_type: user
+
+  pre_patch_modelsim_Makefile:
+    files:
+      - hw/vendor/esl_epfl_x_heep/scripts/sim/modelsim/patch_modelsim_Makefile.py
+    file_type: user    
+
+parameters:
+  JTAG_DPI:
+    datatype: int
+    paramtype: vlogparam
+    default: 0
+  USE_UPF:
+    datatype: bool
+    paramtype: vlogdefine
+    description: |
+      Enables simulation with UPF with Modelsim/VCS
+
+scripts:
+  pre_build_remote_bitbang:
+    cmd:
+    - sh
+    - ../../../scripts/sim/compile_remote_bitbang.sh
+  pre_build_uartdpi:
+    cmd:
+    - sh
+    - ../../../scripts/sim/compile_uart_dpi.sh
+  pre_patch_modelsim_Makefile:
+    cmd:
+    - python
+    - ../../../hw/vendor/esl_epfl_x_heep/scripts/sim/modelsim/patch_modelsim_Makefile.py
+
+targets:
+  default: &default_target
+    filesets:
+    - files_rtl_generic
+
+  sim:
+    <<: *default_target
+    default_tool: modelsim
+    filesets_append:
+    - tb
+    - tool_modelsim? (pre_build_remote_bitbang)
+    - tool_modelsim? (pre_build_uartdpi)
+    - tool_modelsim? (pre_patch_modelsim_Makefile)
+    toplevel:
+    - tb_top
+    hooks:
+      pre_build:
+        - tool_modelsim? (pre_build_uartdpi)
+        - tool_modelsim? (pre_build_remote_bitbang)
+        - tool_modelsim? (pre_patch_modelsim_Makefile) # this is required by Questa 2020 on
+    parameters:
+    - JTAG_DPI
+    tools:
+      modelsim:
+        vlog_options:
+        - -override_timescale 1ns/1ps
+        - -suppress vlog-2583
+        - -suppress vlog-2577
+        - -pedanticerrors
+        - -define MODELSIM
+        vsim_options:
+        - -sv_lib ../../../hw/vendor/esl_epfl_x_heep/hw/vendor/lowrisc/opentitan/hw/dv/dpi/uartdpi/uartdpi
+        - -sv_lib ../../../hw/vendor/esl_epfl_x_heep/hw/vendor/pulp_platform/pulpissimo/rtl/tb/remote_bitbang/librbs
