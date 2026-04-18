@@ -3,15 +3,15 @@ CAPI=2:
 # Solderpad Hardware License, Version 2.1, see LICENSE for details.
 # SPDX-License-Identifier: Apache-2.0 WITH SHL-2.1
 
-name: "xheep:cvxif:bitrev:1.0.0"
-description: "CV-X-IF compatible example coprocessor that implements a bit reversal instruction."
+name: "xheep:cvxif:pqc:1.0.0"
+description: "X-HEEP top-level with a local packed PQC coprocessor on CV-X-IF."
 
 filesets:
   files_rtl_generic:
     depend:
     - openhwgroup.org:systems:core-v-mini-mcu
     - x-heep:ip:pad_control
-    - esl-epfl:ip:xif_copro:0.0.1
+    - local:ip:pqc_xif_coproc:0.1.0
     - x-heep:sim:sram_wrapper
     - x-heep:sim:pad_cells
     files:
@@ -45,6 +45,10 @@ filesets:
 
 parameters:
   JTAG_DPI:
+    datatype: int
+    paramtype: vlogparam
+    default: 0
+  USE_EXTERNAL_DEVICE_EXAMPLE:
     datatype: int
     paramtype: vlogparam
     default: 0
@@ -90,6 +94,7 @@ targets:
         - tool_modelsim? (pre_patch_modelsim_Makefile) # this is required by Questa 2020 on
     parameters:
     - JTAG_DPI
+    - USE_EXTERNAL_DEVICE_EXAMPLE
     tools:
       modelsim:
         vlog_options:

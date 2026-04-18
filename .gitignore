@@ -1,4 +1,5 @@
 *.log
 /hw/vendor/*
 !/hw/vendor/*.hjson
+!/hw/vendor/pqc_xif_coproc/
 build/

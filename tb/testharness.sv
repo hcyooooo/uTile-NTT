@@ -10,7 +10,7 @@ import UPF::*;
 
 module testharness #(
     parameter bit JTAG_DPI                    = 0,
-    parameter bit USE_EXTERNAL_DEVICE_EXAMPLE = 1,
+    parameter bit USE_EXTERNAL_DEVICE_EXAMPLE = 0,
     parameter     CLK_FREQUENCY               = 'd100_000  //KHz
 ) (
 `ifdef VERILATOR
@@ -347,7 +347,7 @@ module testharness #(
   // The external bus connects the external peripherals among them and to
   // the corresponding X-HEEP slave port (to the internal system bus).
   ext_bus #(
-      .EXT_XBAR_NMASTER(EXT_XBAR_NMASTER),
+      .EXT_XBAR_NMASTER(EXT_XBAR_NMASTER_RND),
       .EXT_XBAR_NSLAVE (EXT_XBAR_NSLAVE)
   ) ext_bus_i (
       .clk_i                   (clk_i),
@@ -459,7 +459,20 @@ module testharness #(
 `endif
 
   generate
-    if (USE_EXTERNAL_DEVICE_EXAMPLE) begin : gen_USE_EXTERNAL_DEVICE_EXAMPLE
+    if (1) begin : gen_USE_EXTERNAL_DEVICE_EXAMPLE
+      // Keep the SPI flash hierarchy available even when the external-device
+      // example is disabled, because tb_top always preloads firmware into it.
+      spiflash flash_boot_i (
+          .csb(spi_flash_csb[0]),
+          .clk(spi_flash_sck),
+          .io0(spi_flash_sd_io[0]),  // MOSI
+          .io1(spi_flash_sd_io[1]),  // MISO
+          .io2(spi_flash_sd_io[2]),
+          .io3(spi_flash_sd_io[3])
+      );
+    end
+
+    if (USE_EXTERNAL_DEVICE_EXAMPLE) begin : gen_external_device_example
 
 `ifndef SIM_SYSTEMC
 
@@ -507,6 +520,8 @@ module testharness #(
           .reg_rsp_t (reg_pkg::reg_rsp_t),
           .obi_req_t (obi_pkg::obi_req_t),
           .obi_resp_t(obi_pkg::obi_resp_t),
+          .fifo_resp_t(fifo_pkg::fifo_resp_t),
+          .fifo_req_t (fifo_pkg::fifo_req_t),
           .SLOT_NUM  (DMA_TRIGGER_SLOT_NUM)
       ) dma_i (
           .clk_i,
@@ -655,16 +670,6 @@ module testharness #(
           .i2s_sd_o(gpio[22])
       );
 
-      // Flash used for booting (execute from flash or copy from flash)
-      spiflash flash_boot_i (
-          .csb(spi_flash_csb[0]),
-          .clk(spi_flash_sck),
-          .io0(spi_flash_sd_io[0]),  // MOSI
-          .io1(spi_flash_sd_io[1]),  // MISO
-          .io2(spi_flash_sd_io[2]),
-          .io3(spi_flash_sd_io[3])
-      );
-
       // FPU Subsystem
       // -------------
       // WARNING: CV32E20 currently only supports offloading two source operands to the coprocessor.
@@ -741,6 +746,8 @@ module testharness #(
 
       assign ext_periph_slv_req = '0;
       assign ext_periph_slv_rsp = '0;
+      assign ext_ao_peripheral_req = '0;
+      assign hw_fifo_resp = '0;
 
       assign ext_master_req[testharness_pkg::EXT_MASTER0_IDX].req = '0;
       assign ext_master_req[testharness_pkg::EXT_MASTER0_IDX].we = '0;
@@ -748,6 +755,9 @@ module testharness #(
       assign ext_master_req[testharness_pkg::EXT_MASTER0_IDX].addr = '0;
       assign ext_master_req[testharness_pkg::EXT_MASTER0_IDX].wdata = '0;
 
+      assign iffifo_in_ready = '0;
+      assign iffifo_out_valid = '0;
+      assign dlc_done = '0;
       assign memcopy_intr = '0;
       assign iffifo_int_o = '0;
       assign periph_slave_rsp = '0;

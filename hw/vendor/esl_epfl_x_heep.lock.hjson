@@ -9,6 +9,6 @@
   upstream:
   {
     url: https://github.com/x-heep/x-heep.git
-    rev: 4834d0d057633f473e452452988d9b5f7487bcbc
+    rev: a85828195fc2ad28195a8462320e1c26559ecc5e
   }
 }

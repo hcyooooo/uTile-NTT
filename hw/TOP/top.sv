@@ -255,11 +255,11 @@ module x_heep_system
   logic gpio_30_in_x, gpio_30_out_x, gpio_30_oe_x;
   logic i2c_sda_in_x_muxed, i2c_sda_out_x_muxed, i2c_sda_oe_x_muxed;
   
-  // 例化协处理器
-  xif_copro #(
+  // Stateless packed PQC XIF coprocessor skeleton
+  pqc_xif_coproc #(
     .INPUT_BUFFER_DEPTH(1),
     .FORWARDING(1)
-  ) bitrev(
+  ) pqc_xif_coproc_i (
     .clk_i(clk_i),
     .rst_ni(rst_ni),
 

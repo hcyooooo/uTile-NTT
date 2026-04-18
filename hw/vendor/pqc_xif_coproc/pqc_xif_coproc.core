@@ -1,0 +1,25 @@
+CAPI=2:
+
+name: "local:ip:pqc_xif_coproc:0.1.0"
+description: "Stateless packed PQC XIF coprocessor for X-HEEP."
+
+filesets:
+  rtl:
+    files:
+      - hw/pqc_xif_coproc/pqc_xif_coproc_pkg.sv
+      - hw/pqc_xif_coproc/pqc_xif_coproc_instr_pkg.sv
+      - hw/pqc_xif_coproc/pqc_xif_coproc_predecoder_pkg.sv
+      - hw/pqc_xif_coproc/pqc_lane_alu.sv
+      - hw/pqc_xif_coproc/pqc_xif_coproc_predecoder.sv
+      - hw/pqc_xif_coproc/pqc_xif_coproc_decoder.sv
+      - hw/pqc_xif_coproc/pqc_xif_coproc_controller.sv
+      - hw/pqc_xif_coproc/pqc_xif_coproc_ex_stage.sv
+      - hw/pqc_xif_coproc/pqc_xif_coproc.sv
+    file_type: systemVerilogSource
+
+targets:
+  default:
+    filesets:
+      - rtl
+    toplevel:
+      - pqc_xif_coproc
