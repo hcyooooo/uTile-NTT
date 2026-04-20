@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#define PQ_Q 3329u
+#include "pq_xif.h"
 
 typedef struct {
     uint16_t a0;
@@ -11,12 +11,8 @@ typedef struct {
     uint16_t b1;
 } pq_subq2_testvec_t;
 
-static inline uint32_t pq_pack_u16x2(uint16_t lane0, uint16_t lane1) {
-    return ((uint32_t)lane1 << 16) | lane0;
-}
-
 static inline uint16_t pq_sub_mod_q_sw(uint16_t lhs, uint16_t rhs) {
-    return (lhs >= rhs) ? (uint16_t)(lhs - rhs) : (uint16_t)(lhs + PQ_Q - rhs);
+    return (lhs >= rhs) ? (uint16_t)(lhs - rhs) : (uint16_t)(lhs + PQ_XIF_Q - rhs);
 }
 
 static inline uint32_t pq_subq2_sw(uint32_t packed_a, uint32_t packed_b) {
@@ -31,23 +27,13 @@ static inline uint32_t pq_subq2_sw(uint32_t packed_a, uint32_t packed_b) {
     );
 }
 
-static inline uint32_t pq_subq2_hw(uint32_t packed_a, uint32_t packed_b) {
-    uint32_t result;
-    asm volatile(
-        ".insn r 0x0b, 0, 1, %0, %1, %2"
-        : "=r"(result)
-        : "r"(packed_a), "r"(packed_b)
-    );
-    return result;
-}
-
 int main(void) {
     static const pq_subq2_testvec_t testvecs[] = {
         {0u, 0u, 0u, 0u},
         {1u, 1u, 0u, 0u},
         {0u, 0u, 1u, 1u},
-        {PQ_Q - 1u, PQ_Q - 1u, PQ_Q - 1u, PQ_Q - 1u},
-        {0u, PQ_Q - 1u, 1u, 0u},
+        {PQ_XIF_Q - 1u, PQ_XIF_Q - 1u, PQ_XIF_Q - 1u, PQ_XIF_Q - 1u},
+        {0u, PQ_XIF_Q - 1u, 1u, 0u},
         {123u, 2048u, 3210u, 1281u},
     };
 
@@ -57,7 +43,7 @@ int main(void) {
         uint32_t packed_a = pq_pack_u16x2(testvecs[i].a0, testvecs[i].a1);
         uint32_t packed_b = pq_pack_u16x2(testvecs[i].b0, testvecs[i].b1);
         uint32_t expected = pq_subq2_sw(packed_a, packed_b);
-        uint32_t observed = pq_subq2_hw(packed_a, packed_b);
+        uint32_t observed = pq_subq2(packed_a, packed_b);
 
         if (observed != expected) {
             printf(
