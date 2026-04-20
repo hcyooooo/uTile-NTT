@@ -35,13 +35,10 @@ module pqc_xif_coproc_controller (
 
   state_e state_q, state_d;
   pqc_xif_coproc_pkg::offloaded_data_t req_data_q, req_data_d;
-  logic committed_q, committed_d;
-
   logic issue_rs_ready;
   logic issue_hs_accept;
   logic commit_match;
   logic commit_kill;
-  logic commit_go;
   logic launch_valid;
   logic launch_hs;
 
@@ -52,9 +49,7 @@ module pqc_xif_coproc_controller (
 
   assign commit_match = xif_commit_if.commit_valid & (xif_commit_if.commit.id == req_data_q.id);
   assign commit_kill = commit_match & xif_commit_if.commit.commit_kill;
-  assign commit_go = commit_match & ~xif_commit_if.commit.commit_kill;
-
-  assign launch_valid = (state_q == S_WAIT_COMMIT) & (committed_q | commit_go) & use_copro_i;
+  assign launch_valid = (state_q == S_WAIT_COMMIT) & use_copro_i;
   assign ex_in_valid_o = launch_valid;
   assign launch_hs = ex_in_valid_o & ex_in_ready_i;
 
@@ -69,46 +64,42 @@ module pqc_xif_coproc_controller (
   always_comb begin
     state_d = state_q;
     req_data_d = req_data_q;
-    committed_d = committed_q;
-
     unique case (state_q)
       S_IDLE: begin
         if (issue_hs_accept) begin
           req_data_d = issue_data_i;
-          committed_d = 1'b0;
           state_d = S_WAIT_COMMIT;
         end
       end
       S_WAIT_COMMIT: begin
         if (commit_kill) begin
           req_data_d = '0;
-          committed_d = 1'b0;
           state_d = S_IDLE;
         end else begin
-          if (commit_go) begin
-            committed_d = 1'b1;
-          end
           if (launch_hs) begin
-            committed_d = 1'b0;
             state_d = S_EXEC;
           end
         end
       end
       S_EXEC: begin
-        if (result_capture_o) begin
+        if (commit_kill) begin
+          req_data_d = '0;
+          state_d = S_IDLE;
+        end else if (result_capture_o) begin
           state_d = S_RESULT;
         end
       end
       S_RESULT: begin
-        if (result_clear_o) begin
+        if (commit_kill) begin
           req_data_d = '0;
-          committed_d = 1'b0;
+          state_d = S_IDLE;
+        end else if (result_clear_o) begin
+          req_data_d = '0;
           state_d = S_IDLE;
         end
       end
       default: begin
         req_data_d = '0;
-        committed_d = 1'b0;
         state_d = S_IDLE;
       end
     endcase
@@ -118,11 +109,9 @@ module pqc_xif_coproc_controller (
     if (!rst_ni) begin
       state_q <= S_IDLE;
       req_data_q <= '0;
-      committed_q <= 1'b0;
     end else begin
       state_q <= state_d;
       req_data_q <= req_data_d;
-      committed_q <= committed_d;
     end
   end
 
