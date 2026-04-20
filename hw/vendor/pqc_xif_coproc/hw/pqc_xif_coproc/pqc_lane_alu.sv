@@ -32,21 +32,22 @@ module pqc_lane_alu #(
   endfunction
 
   function automatic logic [15:0] mont_reduce_lane(input logic [15:0] coeff, input logic [15:0] zeta);
-    logic [31:0] prod;
-    logic [15:0] qinv_mul;
-    logic [31:0] correction;
-    logic signed [32:0] reduced;
+    int prod;
+    shortint t16;
+    shortint q_signed;
+    int reduced;
     begin
-      prod = coeff * zeta;
-      qinv_mul = prod[15:0] * QINV;
-      correction = qinv_mul * Q;
-      reduced = $signed({1'b0, prod}) - $signed({1'b0, correction});
-      reduced = reduced >>> 16;
+      // Match the Kyber reference: truncate to int16_t before QINV multiply,
+      // then arithmetic-shift the corrected product.
+      q_signed = shortint'($signed(Q));
+      prod = $signed({1'b0, coeff}) * $signed(zeta);
+      t16 = shortint'($signed(prod[15:0]) * $signed({1'b0, QINV}));
+      reduced = (prod - (t16 * q_signed)) >>> 16;
       if (reduced < 0) begin
-        reduced = reduced + $signed({17'b0, Q});
+        reduced = reduced + int'(q_signed);
       end
-      if (reduced >= $signed({17'b0, Q})) begin
-        reduced = reduced - $signed({17'b0, Q});
+      if (reduced >= int'(q_signed)) begin
+        reduced = reduced - int'(q_signed);
       end
       mont_reduce_lane = reduced[15:0];
     end
