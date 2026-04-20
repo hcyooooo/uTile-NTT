@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "pq_xif.h"
+#include "../../include/pq_xif.h"
 
 static inline uint16_t pq_add_mod_q_sw(uint16_t lhs, uint16_t rhs) {
     uint32_t sum = (uint32_t)lhs + (uint32_t)rhs;

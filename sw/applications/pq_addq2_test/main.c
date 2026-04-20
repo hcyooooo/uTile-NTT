@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "pq_xif.h"
+#include "../../include/pq_xif.h"
 
 typedef struct {
     uint16_t a0;
