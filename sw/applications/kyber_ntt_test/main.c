@@ -3,10 +3,18 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "csr.h"
 #include "../../include/pq_xif.h"
 
 #define KYBER_N 256u
 #define NUM_RANDOM_CASES 8u
+
+typedef struct {
+    uint32_t load;
+    uint32_t compute;
+    uint32_t store;
+    uint32_t total;
+} bench_result_t;
 
 static const int16_t zetas[128] = {
     -1044,  -758,  -359, -1517,  1493,  1422,   287,   202,
@@ -24,8 +32,11 @@ static const int16_t zetas[128] = {
       817,  1097,   603,   610,  1322, -1285, -1465,   384,
     -1215,  -136,  1218, -1335,  -874,   220, -1187, -1659,
     -1185, -1530, -1278,   794, -1510,  -854,  -870,   478,
-     -108,  -308,   996,   991,   958, -1460,  1522,  1628
+    -108,  -308,   996,   991,   958, -1460,  1522,  1628
 };
+
+static volatile int16_t bench_input_mem[KYBER_N];
+static volatile int16_t bench_output_mem[KYBER_N];
 
 static inline int16_t montgomery_reduce_ref(int32_t a) {
     int16_t t;
@@ -116,15 +127,115 @@ static void fill_random_case(int16_t poly[KYBER_N], uint32_t *state) {
     }
 }
 
-static int compare_ntt_case(const char *name, int16_t poly_in[KYBER_N]) {
+static inline void cycle_counter_reset(void) {
+    CSR_CLEAR_BITS(CSR_REG_MCOUNTINHIBIT, 0x1);
+    CSR_WRITE(CSR_REG_MCYCLE, 0u);
+}
+
+static inline uint32_t cycle_counter_read(void) {
+    uint32_t cycles;
+
+    CSR_READ(CSR_REG_MCYCLE, &cycles);
+    return cycles;
+}
+
+static void stage_input_in_memory(const int16_t poly_in[KYBER_N]) {
+    for (unsigned int i = 0; i < KYBER_N; ++i) {
+        bench_input_mem[i] = poly_in[i];
+    }
+}
+
+static uint32_t load_working_buffer(int16_t buf[KYBER_N]) {
+    for (unsigned int i = 0; i < KYBER_N; ++i) {
+        buf[i] = bench_input_mem[i];
+    }
+    return cycle_counter_read();
+}
+
+static uint32_t store_working_buffer(const int16_t buf[KYBER_N], int16_t poly_out[KYBER_N]) {
+    for (unsigned int i = 0; i < KYBER_N; ++i) {
+        bench_output_mem[i] = buf[i];
+    }
+
+    if (poly_out != NULL) {
+        for (unsigned int i = 0; i < KYBER_N; ++i) {
+            poly_out[i] = bench_output_mem[i];
+        }
+    }
+
+    return cycle_counter_read();
+}
+
+static void benchmark_poly_ntt_ref(const int16_t poly_in[KYBER_N], bench_result_t *result, int16_t poly_out[KYBER_N]) {
+    int16_t buf[KYBER_N];
+    uint32_t load_cycles;
+    uint32_t compute_cycles;
+    uint32_t total_cycles;
+
+    stage_input_in_memory(poly_in);
+    cycle_counter_reset();
+
+    load_cycles = load_working_buffer(buf);
+    poly_ntt_ref(buf);
+    compute_cycles = cycle_counter_read();
+    total_cycles = store_working_buffer(buf, poly_out);
+
+    result->load = load_cycles;
+    result->compute = compute_cycles - load_cycles;
+    result->store = total_cycles - compute_cycles;
+    result->total = total_cycles;
+}
+
+static void benchmark_poly_ntt_xif(const int16_t poly_in[KYBER_N], bench_result_t *result, int16_t poly_out[KYBER_N]) {
+    int16_t buf[KYBER_N];
+    uint32_t load_cycles;
+    uint32_t compute_cycles;
+    uint32_t total_cycles;
+
+    stage_input_in_memory(poly_in);
+    cycle_counter_reset();
+
+    load_cycles = load_working_buffer(buf);
+    poly_ntt_xif(buf);
+    compute_cycles = cycle_counter_read();
+    total_cycles = store_working_buffer(buf, poly_out);
+
+    result->load = load_cycles;
+    result->compute = compute_cycles - load_cycles;
+    result->store = total_cycles - compute_cycles;
+    result->total = total_cycles;
+}
+
+static void bench_result_accumulate(bench_result_t *acc, const bench_result_t *sample) {
+    acc->load += sample->load;
+    acc->compute += sample->compute;
+    acc->store += sample->store;
+    acc->total += sample->total;
+}
+
+static void print_bench_summary(const char *label, const bench_result_t *sum, unsigned int case_count) {
+    printf(
+        "%s cycles avg over %u cases: load=%u compute=%u store=%u total=%u\n",
+        label,
+        case_count,
+        (unsigned)(sum->load / case_count),
+        (unsigned)(sum->compute / case_count),
+        (unsigned)(sum->store / case_count),
+        (unsigned)(sum->total / case_count)
+    );
+}
+
+static int benchmark_and_compare_case(
+    const char *name,
+    int16_t poly_in[KYBER_N],
+    bench_result_t *ref_cycles,
+    bench_result_t *xif_cycles
+) {
     int16_t ref[KYBER_N];
     int16_t xif[KYBER_N];
 
-    memcpy(ref, poly_in, sizeof(ref));
-    memcpy(xif, poly_in, sizeof(xif));
-
-    poly_ntt_ref(ref);
-    poly_ntt_xif(xif);
+    benchmark_poly_ntt_ref(poly_in, ref_cycles, ref);
+    benchmark_poly_ntt_xif(poly_in, xif_cycles, xif);
 
     for (unsigned int i = 0; i < KYBER_N; ++i) {
         // The official reference keeps non-canonical representatives, while
@@ -153,13 +264,21 @@ int main(void) {
     uint32_t random_state = 0x31415926u;
     unsigned int total_cases = 0u;
     int errors = 0;
+    bench_result_t ref_sum = {0u, 0u, 0u, 0u};
+    bench_result_t xif_sum = {0u, 0u, 0u, 0u};
+    bench_result_t ref_cycles;
+    bench_result_t xif_cycles;
 
     fill_zero_case(poly);
-    errors += compare_ntt_case("zero", poly);
+    errors += benchmark_and_compare_case("zero", poly, &ref_cycles, &xif_cycles);
+    bench_result_accumulate(&ref_sum, &ref_cycles);
+    bench_result_accumulate(&xif_sum, &xif_cycles);
     ++total_cases;
 
     fill_ramp_case(poly);
-    errors += compare_ntt_case("ramp", poly);
+    errors += benchmark_and_compare_case("ramp", poly, &ref_cycles, &xif_cycles);
+    bench_result_accumulate(&ref_sum, &ref_cycles);
+    bench_result_accumulate(&xif_sum, &xif_cycles);
     ++total_cases;
 
     for (unsigned int i = 0; i < NUM_RANDOM_CASES; ++i) {
@@ -167,7 +286,9 @@ int main(void) {
 
         fill_random_case(poly, &random_state);
         snprintf(case_name, sizeof(case_name), "random_%u", i);
-        errors += compare_ntt_case(case_name, poly);
+        errors += benchmark_and_compare_case(case_name, poly, &ref_cycles, &xif_cycles);
+        bench_result_accumulate(&ref_sum, &ref_cycles);
+        bench_result_accumulate(&xif_sum, &xif_cycles);
         ++total_cases;
     }
 
@@ -176,6 +297,16 @@ int main(void) {
         return EXIT_FAILURE;
     }
 
-    printf("kyber_ntt test passed (%u cases)\n", total_cases);
+    printf("kyber_ntt benchmark passed (%u cases)\n", total_cases);
+    print_bench_summary("reference", &ref_sum, total_cases);
+    print_bench_summary("xif", &xif_sum, total_cases);
+
+    if (xif_sum.total != 0u) {
+        uint32_t speedup_x100 = (ref_sum.total * 100u) / xif_sum.total;
+        printf("xif speedup vs reference: %u.%02ux\n",
+               (unsigned)(speedup_x100 / 100u),
+               (unsigned)(speedup_x100 % 100u));
+    }
+
     return EXIT_SUCCESS;
 }
